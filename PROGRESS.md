@@ -1,7 +1,7 @@
 # PROGRESS — Planner → Power BI Gantt
 
 - **Current version:** 0.2.0
-- **Repo:** remote DESIRED (user chose GitHub 2026-05-22) but `gh` not installed and no `origin` yet — push pending. User to install gh + `gh auth login`, or create the repo and `git remote add origin <url>`; then push `master` + tag `v0.2.0`.
+- **Repo:** remote: https://github.com/rattp117/MSPlanner-Gantt (`main` + tag `v0.2.0` pushed 2026-05-22). NOTE: origin URL switched from the user's SSH form to **HTTPS** — this host blocks outbound port 22 and has no SSH key authorized for the account; HTTPS push works via Git Credential Manager. Switch back to SSH (`git@github.com:rattp117/MSPlanner-Gantt.git`, route over ssh.github.com:443) once an authorized key is set up.
 - **Status:** Phase 6.5 complete — v0.2.0 released (local commit + tag). Feature complete, all 22 ACs PASS at artifact/contract level; live post-deploy checklist handed to user.
 - **Last updated:** 2026-05-22 · **Last commit:** v0.2.0 (this release)
 
