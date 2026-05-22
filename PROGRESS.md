@@ -1,6 +1,6 @@
 # PROGRESS — Planner → Power BI Gantt
 
-- **Current version:** 0.2.1
+- **Current version:** 0.2.2
 - **Repo:** remote: https://github.com/rattp117/MSPlanner-Gantt (HTTPS origin via Git Credential Manager — host blocks port 22 + no authorized SSH key; switch back to SSH over ssh.github.com:443 once a key is set up).
 - **Status:** Phase 7 complete — Patty delivered EN+TH Setup/Connection Guide + User Manual (4 DOCX). v0.2.1 released.
 - **Last updated:** 2026-05-22 · **Last commit:** v0.2.1 (this release)
@@ -19,6 +19,7 @@ Power Automate (Planner + SharePoint + HTTP-with-Entra-preauthorized connectors)
 | 0.1.0 | 2026-05-22 | initial scaffold; preserved prior web-app spec | SPEC-webapp-superseded.md | afb59cc |
 | 0.2.0 | 2026-05-22 | Planner→Power BI Gantt pipeline: ingestion flow + SharePoint store + PBI model/report; all 22 ACs PASS | flow\, sharepoint\, powerbi\, fixtures\, README.md, SPEC.md, STACK.md | v0.2.0 |
 | 0.2.1 | 2026-05-22 | Bilingual docs (EN+TH): Setup/Connection Guide + User Manual for business users | docs\*.docx, docs\generate_docs.py | v0.2.1 |
+| 0.2.2 | 2026-05-22 | System Documentation / technical spec (EN) for developers/IT admins | docs\system_documentation_EN.docx, docs\gen_system_doc.py | v0.2.2 |
 
 Pivot: from custom interactive web app (Graph + frappe-gantt) to a **Power BI** solution.
 Prior spec preserved as `SPEC-webapp-superseded.md`.
