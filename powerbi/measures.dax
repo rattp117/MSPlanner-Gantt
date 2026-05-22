@@ -1,0 +1,43 @@
+// measures.dax — Module B DAX measures for the PlannerGantt report
+// All three measures are defined on the Tasks table or RunLog table per SPEC §4.4/§5.2.
+//
+// NOTE on SynthesizedCount card:
+// The card reads RunLog.SynthesizedCount (flow-written, one row per run — SPEC §4.4 / AC10b-view).
+// It does NOT re-count Tasks[Synthesized], because the flow's count is the authoritative
+// figure for the run that produced the current store state (R7 / STACK §4).
+// The per-bar Synthesized styling uses Tasks[Synthesized] directly (a column, not a measure).
+
+// ── SynthesizedCount ────────────────────────────────────────────────────────────────────
+// Returns the SynthesizedCount from the most recent RunLog row.
+// RunLog is standalone (no relationship to other tables — SPEC §4.5).
+// The card is placed in the shared header on both report pages (SPEC §5.2.3 / AC10b-view).
+SynthesizedCount =
+VAR LatestRun =
+    MAXX( PlannerRunLog, PlannerRunLog[GeneratedAt] )
+VAR Count =
+    CALCULATE(
+        MAX( PlannerRunLog[SynthesizedCount] ),
+        PlannerRunLog[GeneratedAt] = LatestRun
+    )
+RETURN
+    IF( ISBLANK( Count ), 0, Count )
+
+// ── GeneratedAt (for the "last refreshed" card) ─────────────────────────────────────────
+// Returns the most recent flow run datetime — displayed in the shared header card (SPEC §5.2.3).
+GeneratedAt =
+    MAXX( PlannerRunLog, PlannerRunLog[GeneratedAt] )
+
+// ── TaskCount ────────────────────────────────────────────────────────────────────────────
+// Count of task rows in the current filter context.
+// Respects slicers (PlanTitle, etc.) so it reflects the visible subset.
+TaskCount =
+    COUNTROWS( PlannerTasks )
+
+// ── AvgPercentComplete ────────────────────────────────────────────────────────────────────
+// Average % complete across tasks in filter context, as a decimal 0–1.
+// Displayed as a percentage in the report (format as %).
+AvgPercentComplete =
+    AVERAGEX(
+        PlannerTasks,
+        PlannerTasks[PercentCompleteDecimal]
+    )

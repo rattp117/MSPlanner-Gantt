@@ -1,0 +1,33 @@
+{
+  "_comment": "Buckets for both plans in the 2-plan group fixture. Exercises AC2 (each bucket row carries PlanId), AC17 (Plan→Bucket grouping), R15 (bucket IDs are globally unique — no cross-plan collision).",
+  "bucketsByPlan": {
+    "xqQg5FS2LkCp935s-FIFm2QAFkHM": [
+      {
+        "id": "hsOf2dhOJkqyYYZEtdzDe2QAIUCR",
+        "name": "To do",
+        "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+        "orderHint": "85752723360752+"
+      },
+      {
+        "id": "gcrYAaAkgU2EQUvpkNNXLGQAGTtu",
+        "name": "In Progress",
+        "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+        "orderHint": "8585752723360752!"
+      }
+    ],
+    "pRRh6GT3MlDq046t-GJGn3RBGlNP": [
+      {
+        "id": "bkt2-AAAA1111BBBB2222CCCC3333DD",
+        "name": "Backlog",
+        "planId": "pRRh6GT3MlDq046t-GJGn3RBGlNP",
+        "orderHint": "8175523925777+"
+      },
+      {
+        "id": "bkt2-DDDD4444EEEE5555FFFF6666GG",
+        "name": "Active",
+        "planId": "pRRh6GT3MlDq046t-GJGn3RBGlNP",
+        "orderHint": "8585752723360000+"
+      }
+    ]
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "PlannerGantt",
+  "dataColors": [
+    "#4472C4",
+    "#ED7D31",
+    "#A9D18E",
+    "#FFC000",
+    "#5A7FAD",
+    "#70AD47",
+    "#FF0000",
+    "#00B0F0"
+  ],
+  "background": "#FFFFFF",
+  "foreground": "#212121",
+  "tableAccent": "#4472C4",
+
+  "visualStyles": {
+    "*": {
+      "*": {
+        "fontFamily": [{ "value": "Inter, Segoe UI, sans-serif" }],
+        "fontSize": [{ "value": 11 }]
+      }
+    },
+
+    "card": {
+      "*": {
+        "dataLabels": [
+          {
+            "fontSize": 20,
+            "bold": true,
+            "color": { "solid": { "color": "#212121" } }
+          }
+        ]
+      }
+    }
+  },
+
+  "_synthesizedBarColor": {
+    "_comment": "Synthesized (estimated) bars use this muted blue-grey to distinguish them from real-date bars. Apply via conditional data color on the Gantt visual: Tasks[Synthesized] = TRUE → this color; FALSE → use the plan/bucket palette above. Also drive via Tasks[DateStatus] for the DateStatus slicer (which lets the user filter to synthesized / complete / start-only / end-only rows).",
+    "color": "#B0BEC5",
+    "label": "Estimated (no real date)"
+  },
+
+  "_planPalette": {
+    "_comment": "Plans are distinguished by color via the Legend field (BucketName on By-Bucket page, PlanTitle on Total page). Power BI assigns dataColors in order. For a 2-plan group: Plan-1 = #4472C4 (blue), Plan-2 = #ED7D31 (orange). The theme's dataColors list above follows Modern & Clean defaults (neutral + one accent). Override in Desktop if the org has brand colors.",
+    "plan1": "#4472C4",
+    "plan2": "#ED7D31"
+  },
+
+  "_synthesizedDataColor": {
+    "_comment": "To apply the synthesized-bar color in Power BI Desktop: in the Gantt visual's Format pane → Data colors → click 'fx' (conditional formatting) → Field value → Tasks[Synthesized]. Set TRUE → #B0BEC5, FALSE → (default / auto). This cannot be embedded directly in theme.json for custom visuals — it must be set in Desktop's visual format pane. The color value here is the reference for that step.",
+    "trueSynthesized": "#B0BEC5",
+    "falseRealDate": "auto"
+  }
+}

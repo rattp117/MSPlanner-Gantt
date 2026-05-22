@@ -1,0 +1,48 @@
+{
+  "_comment": "Raw Microsoft Graph GET /planner/plans/{planId}/buckets response. Used to prove AC3 (R2): the correct BucketOrder is determined by ORDINAL (byte-by-byte) string comparison on orderHint, NOT by parsing orderHint as a number. The three buckets below are deliberately chosen so that ordinal sort and numeric sort produce DIFFERENT orderings for bucket X and bucket Y — any implementation that naively converts the hint to a number will assign wrong BucketOrder values.",
+  "_proof": {
+    "ordinal_ascending_sort": [
+      { "id": "bkt-Z-8175", "orderHint": "8175523925777+",    "expectedBucketOrder": 0, "_reason": "Starts '81'; ordinal '81' < '85' < '91'" },
+      { "id": "bkt-X-8585", "orderHint": "8585752723360752+", "expectedBucketOrder": 1, "_reason": "Starts '85'; ordinal '85' > '81' but < '91'. Numeric value ~8.59e15 is LARGER than bkt-Y (9.18e12), but ordinal '85' < '91' so X comes BEFORE Y." },
+      { "id": "bkt-Y-9175", "orderHint": "9175523925777+",    "expectedBucketOrder": 2, "_reason": "Starts '91'; ordinal '9' > '8', so Y is largest. Numeric value ~9.18e12 is SMALLER than bkt-X (8.59e15), but ordinal '91...' > '85...' so Y comes AFTER X." }
+    ],
+    "numeric_ascending_sort_WRONG": [
+      { "id": "bkt-Z-8175", "numericPrefix": 8175523925777,    "wouldBeOrder": 0 },
+      { "id": "bkt-Y-9175", "numericPrefix": 9175523925777,    "wouldBeOrder": 1, "_note": "Numeric parse puts Y at index 1 — WRONG; ordinal puts Y at index 2." },
+      { "id": "bkt-X-8585", "numericPrefix": 8585752723360752, "wouldBeOrder": 2, "_note": "Numeric parse puts X at index 2 — WRONG; ordinal puts X at index 1." }
+    ],
+    "summary": "Ordinal order: Z(0) X(1) Y(2). Numeric order: Z(0) Y(1) X(2). X and Y are transposed — proving ordinal != numeric for this hint set."
+  },
+  "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+  "graphResponse": {
+    "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#planner/plans('xqQg5FS2LkCp935s-FIFm2QAFkHM')/buckets",
+    "value": [
+      {
+        "id": "bkt-Y-9175",
+        "name": "Done",
+        "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+        "orderHint": "9175523925777+",
+        "_comment": "Returned FIRST by Graph (insertion order). After ordinal sort this lands at index 2 (last). A numeric-sort implementation would place it at index 1."
+      },
+      {
+        "id": "bkt-Z-8175",
+        "name": "To do",
+        "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+        "orderHint": "8175523925777+",
+        "_comment": "Returned SECOND by Graph. After ordinal sort this lands at index 0 (first). Both ordinal and numeric sort agree it is smallest."
+      },
+      {
+        "id": "bkt-X-8585",
+        "name": "In Progress",
+        "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+        "orderHint": "8585752723360752+",
+        "_comment": "Returned THIRD by Graph. After ordinal sort this lands at index 1 (middle). A numeric-sort implementation would place it at index 2 (last) because 8585752723360752 > 9175523925777 numerically."
+      }
+    ]
+  },
+  "expectedBucketRows": [
+    { "BucketId": "bkt-Z-8175", "BucketName": "To do",       "BucketOrder": 0, "PlanId": "xqQg5FS2LkCp935s-FIFm2QAFkHM" },
+    { "BucketId": "bkt-X-8585", "BucketName": "In Progress",  "BucketOrder": 1, "PlanId": "xqQg5FS2LkCp935s-FIFm2QAFkHM" },
+    { "BucketId": "bkt-Y-9175", "BucketName": "Done",         "BucketOrder": 2, "PlanId": "xqQg5FS2LkCp935s-FIFm2QAFkHM" }
+  ]
+}

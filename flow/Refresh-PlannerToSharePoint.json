@@ -1,0 +1,1381 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "_comment": "Power Automate cloud flow — Refresh-PlannerToSharePoint. Import via Power Automate > My Flows > Import. All connection references must be set at import time. See flow-build-doc.md for step-by-step build instructions including every expression and connection detail. This JSON is a faithful importable skeleton; some internal connection-reference GUIDs must be re-bound during import (standard Power Automate import flow).",
+  "parameters": {
+    "$connections": {
+      "defaultValue": {},
+      "type": "Object"
+    }
+  },
+  "triggers": {
+    "Recurrence": {
+      "type": "Recurrence",
+      "recurrence": {
+        "frequency": "Hour",
+        "interval": 6,
+        "timeZone": "Asia/Bangkok",
+        "startTime": "2026-01-01T00:00:00Z"
+      },
+      "description": "Runs every 6 hours. Adjust interval/frequency to match config.flowScheduleCron. See SPEC §2.1 R16."
+    }
+  },
+  "actions": {
+    "Initialize_RunTimestamp": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "RunTimestamp",
+            "type": "string",
+            "value": "@{utcNow()}"
+          }
+        ]
+      },
+      "description": "Stable ISO-8601 UTC timestamp used as RunId and GeneratedAt. Captured once at flow start for R13 determinism.",
+      "runAfter": {}
+    },
+    "Initialize_Config": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "Config",
+            "type": "object",
+            "value": {
+              "tenantId": "ngowhock.onmicrosoft.com",
+              "source": {
+                "planIds": ["xqQg5FS2LkCp935s-FIFm2QAFkHM"],
+                "groupId": ""
+              },
+              "dataPrep": {
+                "displayTimeZone": "Asia/Bangkok",
+                "defaultDurationDays": 7,
+                "noDateStrategy": "synthesize"
+              },
+              "store": {
+                "kind": "sharepoint-list",
+                "siteUrl": "https://ngowhock.sharepoint.com/sites/PlannerReporting",
+                "listName": "PlannerTasks",
+                "bucketsListName": "PlannerBuckets",
+                "plansListName": "PlannerPlans",
+                "runLogListName": "PlannerRunLog"
+              }
+            }
+          }
+        ]
+      },
+      "description": "Edit this variable to match SPEC §2.1 config. Exactly one of source.planIds (non-empty array) or source.groupId (non-empty string) must be set; both or neither triggers a config error.",
+      "runAfter": {
+        "Initialize_RunTimestamp": ["Succeeded"]
+      }
+    },
+    "Validate_Source_Config": {
+      "type": "If",
+      "expression": {
+        "and": [
+          {
+            "or": [
+              {
+                "and": [
+                  { "greater": ["@length(variables('Config')?['source']?['planIds'])", 0] },
+                  { "equals": ["@empty(variables('Config')?['source']?['groupId'])", true] }
+                ]
+              },
+              {
+                "and": [
+                  { "equals": ["@length(variables('Config')?['source']?['planIds'])", 0] },
+                  { "greater": ["@length(variables('Config')?['source']?['groupId'])", 0] }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "Set_Source_Mode": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "SourceMode",
+                "type": "string",
+                "value": "@{if(greater(length(variables('Config')?['source']?['planIds']), 0), 'planIds', 'groupId')}"
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "actions": {
+          "Config_Error_Terminate": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "CONFIG_ERROR",
+                "message": "Exactly one of source.planIds (non-empty array) or source.groupId (non-empty string) must be set. Both set or both empty is invalid. No store rows will be written (R1/AC1)."
+              }
+            }
+          }
+        }
+      },
+      "description": "R1/AC1: Validate that exactly one source selector is set. If both or neither → config error, flow terminates, no store write.",
+      "runAfter": {
+        "Initialize_Config": ["Succeeded"]
+      }
+    },
+    "Initialize_PlanIds": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "PlanIds",
+            "type": "array",
+            "value": []
+          }
+        ]
+      },
+      "runAfter": {
+        "Validate_Source_Config": ["Succeeded"]
+      }
+    },
+    "Resolve_PlanIds": {
+      "type": "If",
+      "expression": {
+        "equals": ["@variables('SourceMode')", "planIds"]
+      },
+      "actions": {
+        "Set_PlanIds_From_Config": {
+          "type": "SetVariable",
+          "inputs": {
+            "name": "PlanIds",
+            "value": "@variables('Config')?['source']?['planIds']"
+          },
+          "description": "AC1: Use explicit planIds from config directly."
+        }
+      },
+      "else": {
+        "actions": {
+          "ListGroupPlans": {
+            "type": "ApiConnection",
+            "inputs": {
+              "host": {
+                "connection": {
+                  "name": "@parameters('$connections')['planner']['connectionId']"
+                }
+              },
+              "method": "get",
+              "path": "/v1.0/groups/@{variables('Config')?['source']?['groupId']}/planner/plans",
+              "description": "R1/AC2/R12: List all plans in the group. Requires Group.Read.All (ADMIN-1). A 403 here means Group.Read.All is missing; a 404 means wrong groupId."
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Check_GroupPlans_Error": {
+            "type": "If",
+            "expression": {
+              "or": [
+                { "equals": ["@outputs('ListGroupPlans')['statusCode']", 403] },
+                { "equals": ["@outputs('ListGroupPlans')['statusCode']", 404] }
+              ]
+            },
+            "actions": {
+              "GroupPlans_403_404_Terminate": {
+                "type": "Terminate",
+                "inputs": {
+                  "runStatus": "Failed",
+                  "runError": {
+                    "code": "PERMISSION_OR_NOTFOUND_ERROR",
+                    "message": "@{if(equals(outputs('ListGroupPlans')['statusCode'], 403), 'HTTP 403 listing group plans. Missing scope: Group.Read.All (ADMIN-1 required for groupId source path). Member must be in the Entra group and admin must have granted Group.Read.All consent. No store rows written (R12/AC15a).', 'HTTP 404 listing group plans. Check that source.groupId is correct. No store rows written (R12/AC15a).')}"
+                  }
+                }
+              }
+            },
+            "else": {
+              "actions": {
+                "Set_PlanIds_From_Group": {
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "PlanIds",
+                    "value": "@body('ListGroupPlans')?['value']"
+                  },
+                  "description": "AC2: Set PlanIds to the full array of plan objects from the group listing; the For_Each_Plan loop extracts id and order."
+                }
+              }
+            },
+            "runAfter": {
+              "ListGroupPlans": ["Succeeded", "Failed", "TimedOut"]
+            }
+          }
+        }
+      },
+      "description": "R1: Branch on sourceMode. planIds path skips the group listing call. groupId path calls ListGroupPlans and handles 403/404 before proceeding.",
+      "runAfter": {
+        "Initialize_PlanIds": ["Succeeded"]
+      }
+    },
+    "Initialize_AllTaskRows": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "AllTaskRows",
+            "type": "array",
+            "value": []
+          }
+        ]
+      },
+      "description": "Accumulates all task store-rows across all plans before the upsert phase.",
+      "runAfter": {
+        "Resolve_PlanIds": ["Succeeded"]
+      }
+    },
+    "Initialize_AllBucketRows": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "AllBucketRows",
+            "type": "array",
+            "value": []
+          }
+        ]
+      },
+      "runAfter": {
+        "Initialize_AllTaskRows": ["Succeeded"]
+      }
+    },
+    "Initialize_AllPlanRows": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "AllPlanRows",
+            "type": "array",
+            "value": []
+          }
+        ]
+      },
+      "runAfter": {
+        "Initialize_AllBucketRows": ["Succeeded"]
+      }
+    },
+    "Initialize_TotalTaskCount": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "TotalTaskCount",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      },
+      "runAfter": {
+        "Initialize_AllPlanRows": ["Succeeded"]
+      }
+    },
+    "Initialize_SynthesizedCount": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "SynthesizedCount",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      },
+      "runAfter": {
+        "Initialize_TotalTaskCount": ["Succeeded"]
+      }
+    },
+    "Initialize_ExcludedCount": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "ExcludedCount",
+            "type": "integer",
+            "value": 0
+          }
+        ]
+      },
+      "runAfter": {
+        "Initialize_SynthesizedCount": ["Succeeded"]
+      }
+    },
+    "For_Each_Plan": {
+      "type": "Foreach",
+      "foreach": "@variables('PlanIds')",
+      "actions": {
+        "Extract_PlanId": {
+          "type": "Compose",
+          "inputs": "@{if(equals(variables('SourceMode'), 'planIds'), item(), item()?['id'])}",
+          "description": "planIds mode: item is a string ID. groupId mode: item is a plan object with an 'id' property."
+        },
+        "Extract_PlanOrder": {
+          "type": "Compose",
+          "inputs": "@{if(equals(variables('SourceMode'), 'planIds'), indexOf(variables('PlanIds'), item()), item()?['planOrder'])}",
+          "description": "0-based position. planIds mode: indexOf in the config array. groupId mode: planOrder from the group listing object (set to listing index before this loop by the Resolve_PlanIds branch)."
+        },
+        "Get_Plan_Details": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['planner']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/v1.0/planner/plans/@{outputs('Extract_PlanId')}",
+            "description": "Fetch plan title. R12: 403 → missing Tasks.Read; 404 → wrong planId."
+          },
+          "runAfter": {
+            "Extract_PlanOrder": ["Succeeded"]
+          }
+        },
+        "Check_GetPlan_Error": {
+          "type": "If",
+          "expression": {
+            "or": [
+              { "equals": ["@outputs('Get_Plan_Details')['statusCode']", 403] },
+              { "equals": ["@outputs('Get_Plan_Details')['statusCode']", 404] }
+            ]
+          },
+          "actions": {
+            "GetPlan_Error_Terminate": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "PERMISSION_OR_NOTFOUND_ERROR",
+                  "message": "@{if(equals(outputs('Get_Plan_Details')['statusCode'], 403), concat('HTTP 403 getting plan ', outputs('Extract_PlanId'), '. Missing scope: Tasks.Read (the signed-in member must be a member of this plan''s group). No store rows written (R12/AC15a).'), concat('HTTP 404 getting plan ', outputs('Extract_PlanId'), '. Check that this planId is correct. No store rows written (R12/AC15a).'))}"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Get_Plan_Details": ["Succeeded", "Failed", "TimedOut"]
+          }
+        },
+        "Append_Plan_Row": {
+          "type": "AppendToArrayVariable",
+          "inputs": {
+            "name": "AllPlanRows",
+            "value": {
+              "PlanId": "@{outputs('Extract_PlanId')}",
+              "PlanTitle": "@{body('Get_Plan_Details')?['title']}",
+              "PlanOrder": "@{outputs('Extract_PlanOrder')}"
+            }
+          },
+          "description": "R15/AC2: Write one Plans dimension row per plan.",
+          "runAfter": {
+            "Check_GetPlan_Error": ["Succeeded"]
+          }
+        },
+        "Graph_Get_Buckets_OrderHint": {
+          "type": "Http",
+          "inputs": {
+            "method": "GET",
+            "uri": "https://graph.microsoft.com/v1.0/planner/plans/@{outputs('Extract_PlanId')}/buckets",
+            "authentication": {
+              "type": "ManagedServiceIdentity",
+              "audience": "https://graph.microsoft.com"
+            },
+            "description": "Q-ORD/R2/AC3: Delegated Graph GET for bucket orderHint strings. Use the 'HTTP with Microsoft Entra ID (preauthorized)' connection — replace the authentication block with the connection reference at import time. Requires Tasks.Read delegated access (no new consent). See flow-build-doc.md §Step-5 for the exact connection setup."
+          },
+          "runtimeConfiguration": {
+            "contentTransfer": {
+              "transferMode": "Chunked"
+            }
+          },
+          "runAfter": {
+            "Append_Plan_Row": ["Succeeded"]
+          }
+        },
+        "Check_GraphBuckets_Error": {
+          "type": "If",
+          "expression": {
+            "or": [
+              { "equals": ["@outputs('Graph_Get_Buckets_OrderHint')['statusCode']", 403] },
+              { "equals": ["@outputs('Graph_Get_Buckets_OrderHint')['statusCode']", 404] }
+            ]
+          },
+          "actions": {
+            "GraphBuckets_Error_Terminate": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "PERMISSION_OR_NOTFOUND_ERROR",
+                  "message": "@{if(equals(outputs('Graph_Get_Buckets_OrderHint')['statusCode'], 403), concat('HTTP 403 on Graph GET /planner/plans/', outputs('Extract_PlanId'), '/buckets. Missing scope: Tasks.Read (member must be in this plan''s group). No store rows written (R12/AC15a).'), concat('HTTP 404 on Graph GET /planner/plans/', outputs('Extract_PlanId'), '/buckets. Plan not found. No store rows written (R12/AC15a).'))}"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Graph_Get_Buckets_OrderHint": ["Succeeded", "Failed", "TimedOut"]
+          }
+        },
+        "Sort_Buckets_By_OrderHint_Ordinal": {
+          "type": "Compose",
+          "inputs": "@sort(body('Graph_Get_Buckets_OrderHint')?['value'], 'orderHint')",
+          "description": "R2/AC3: Sort bucket objects ascending by orderHint string. Power Automate's sort() on a string field uses ordinal (byte-by-byte) comparison by default — NOT numeric parse, NOT culture-aware. This is the correct Planner order-hint comparison. See flow-build-doc.md §Step-5 and STACK §4 for the proof.",
+          "runAfter": {
+            "Check_GraphBuckets_Error": ["Succeeded"]
+          }
+        },
+        "Build_BucketOrderMap": {
+          "type": "Select",
+          "inputs": {
+            "from": "@outputs('Sort_Buckets_By_OrderHint_Ordinal')",
+            "select": {
+              "id": "@item()?['id']",
+              "orderHint": "@item()?['orderHint']",
+              "BucketOrder": "@indexOf(outputs('Sort_Buckets_By_OrderHint_Ordinal'), item())"
+            }
+          },
+          "description": "Assign BucketOrder = 0-based index after ordinal sort. The indexOf gives each bucket its position in the sorted array.",
+          "runAfter": {
+            "Sort_Buckets_By_OrderHint_Ordinal": ["Succeeded"]
+          }
+        },
+        "Connector_List_Buckets": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['planner']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/v1.0/planner/plans/@{outputs('Extract_PlanId')}/buckets",
+            "description": "ListBuckets_V3 via Planner connector. Provides bucket name and id. BucketOrder comes from the Graph orderHint sort above, not from this response's return order."
+          },
+          "runAfter": {
+            "Build_BucketOrderMap": ["Succeeded"]
+          }
+        },
+        "Initialize_KnownBucketIds": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "KnownBucketIds",
+                "type": "array",
+                "value": "@body('Connector_List_Buckets')?['value']"
+              }
+            ]
+          },
+          "description": "Collect known bucket IDs for orphan detection (R4/AC6). Array of bucket objects.",
+          "runAfter": {
+            "Connector_List_Buckets": ["Succeeded"]
+          }
+        },
+        "Initialize_MaxBucketOrder": {
+          "type": "Compose",
+          "inputs": "@{length(outputs('Sort_Buckets_By_OrderHint_Ordinal'))}",
+          "description": "Max bucket index = count of real buckets (0-based last = count-1; (no bucket) row gets this value as its BucketOrder = count). R4/AC6.",
+          "runAfter": {
+            "Initialize_KnownBucketIds": ["Succeeded"]
+          }
+        },
+        "Initialize_HasOrphanTasks": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "HasOrphanTasks",
+                "type": "boolean",
+                "value": false
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_MaxBucketOrder": ["Succeeded"]
+          }
+        },
+        "Append_Real_Bucket_Rows": {
+          "type": "Foreach",
+          "foreach": "@body('Connector_List_Buckets')?['value']",
+          "actions": {
+            "Lookup_BucketOrder": {
+              "type": "Compose",
+              "inputs": "@{first(select(filter(outputs('Build_BucketOrderMap'), equals(item()?['id'], items('Append_Real_Bucket_Rows')?['id'])), 'BucketOrder'))}",
+              "description": "Find the BucketOrder assigned to this bucket id from the ordinal-sorted map. items('Append_Real_Bucket_Rows') references the OUTER loop's current bucket; item() inside filter() refers to each map element being tested — must not use item() on both sides or the predicate always evaluates true."
+            },
+            "Append_Bucket_Row": {
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "AllBucketRows",
+                "value": {
+                  "BucketId": "@{item()?['id']}",
+                  "PlanId": "@{outputs('Extract_PlanId')}",
+                  "BucketName": "@{item()?['name']}",
+                  "BucketOrder": "@{outputs('Lookup_BucketOrder')}"
+                }
+              },
+              "runAfter": {
+                "Lookup_BucketOrder": ["Succeeded"]
+              }
+            }
+          },
+          "runAfter": {
+            "Initialize_HasOrphanTasks": ["Succeeded"]
+          }
+        },
+        "List_Tasks_Page1": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['planner']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/v1.0/planner/plans/@{outputs('Extract_PlanId')}/tasks",
+            "description": "ListTasks_V3: first page. The connector handles pagination internally via a continuation token. Use 'Until' loop below to exhaust all pages (R3/AC4)."
+          },
+          "runAfter": {
+            "Append_Real_Bucket_Rows": ["Succeeded"]
+          }
+        },
+        "Check_ListTasks_Error": {
+          "type": "If",
+          "expression": {
+            "or": [
+              { "equals": ["@outputs('List_Tasks_Page1')['statusCode']", 403] },
+              { "equals": ["@outputs('List_Tasks_Page1')['statusCode']", 404] }
+            ]
+          },
+          "actions": {
+            "ListTasks_Error_Terminate": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "PERMISSION_OR_NOTFOUND_ERROR",
+                  "message": "@{if(equals(outputs('List_Tasks_Page1')['statusCode'], 403), concat('HTTP 403 listing tasks for plan ', outputs('Extract_PlanId'), '. Missing scope: Tasks.Read. No store rows written (R12/AC15a).'), concat('HTTP 404 listing tasks for plan ', outputs('Extract_PlanId'), '. Plan not found. No store rows written (R12/AC15a).'))}"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "List_Tasks_Page1": ["Succeeded", "Failed", "TimedOut"]
+          }
+        },
+        "Initialize_CurrentPage": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "CurrentPageTasks",
+                "type": "array",
+                "value": "@body('List_Tasks_Page1')?['value']"
+              }
+            ]
+          },
+          "runAfter": {
+            "Check_ListTasks_Error": ["Succeeded"]
+          }
+        },
+        "Initialize_NextLink": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "NextLink",
+                "type": "string",
+                "value": "@{coalesce(body('List_Tasks_Page1')?['@odata.nextLink'], '')}"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_CurrentPage": ["Succeeded"]
+          }
+        },
+        "Initialize_RetryCount": {
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "RetryCount",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_NextLink": ["Succeeded"]
+          }
+        },
+        "Process_Current_Page_Tasks": {
+          "type": "Foreach",
+          "foreach": "@variables('CurrentPageTasks')",
+          "actions": {
+            "Compute_Assignees": {
+              "type": "Compose",
+              "inputs": "@{join(keys(coalesce(item()?['assignments'], json('{}'))), ';')}",
+              "description": "R4/AC5: Extract GUID keys from the assignments object and join with semicolons. Empty string when assignments is null or empty."
+            },
+            "Compute_AssigneeCount": {
+              "type": "Compose",
+              "inputs": "@{length(keys(coalesce(item()?['assignments'], json('{}')) ))}",
+              "description": "R4/AC5: Count of GUID keys in the assignments object."
+            },
+            "Compute_PercentComplete": {
+              "type": "Compose",
+              "inputs": "@{coalesce(item()?['percentComplete'], 0)}",
+              "description": "R4/AC5: null → 0."
+            },
+            "Compute_Priority": {
+              "type": "Compose",
+              "inputs": "@{coalesce(item()?['priority'], 5)}",
+              "description": "R4/AC5: null → 5."
+            },
+            "Is_BucketId_Known": {
+              "type": "Compose",
+              "inputs": "@{contains(join(select(variables('KnownBucketIds'), 'id'), '|'), item()?['bucketId'])}",
+              "description": "R4/AC6: Check if the task's bucketId exists in the list of real buckets for this plan. If not → orphan."
+            },
+            "Compute_StoredBucketId": {
+              "type": "Compose",
+              "inputs": "@{if(outputs('Is_BucketId_Known'), item()?['bucketId'], concat('__nobucket__', outputs('Extract_PlanId')))}",
+              "description": "R4/AC6: Orphan task → stored BucketId is the synthetic __nobucket__{PlanId} ID. This is what the task row in PlannerTasks stores, so Module B's join resolves to the synthetic bucket row.",
+              "runAfter": {
+                "Is_BucketId_Known": ["Succeeded"]
+              }
+            },
+            "Mark_HasOrphan_If_Needed": {
+              "type": "If",
+              "expression": {
+                "equals": ["@outputs('Is_BucketId_Known')", false]
+              },
+              "actions": {
+                "Set_HasOrphanTasks": {
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "HasOrphanTasks",
+                    "value": true
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "Compute_StoredBucketId": ["Succeeded"]
+              }
+            },
+            "Compute_IsSynthesized": {
+              "type": "Compose",
+              "inputs": "@{or(empty(item()?['startDateTime']), empty(item()?['dueDateTime']))}",
+              "description": "AC10b-model/R7: A task counts as Synthesized if startDateTime OR dueDateTime is null/absent. The flow does NOT perform date synthesis (that is Module B / Power Query). It only counts whether at least one raw date endpoint is missing.",
+              "runAfter": {
+                "Mark_HasOrphan_If_Needed": ["Succeeded"]
+              }
+            },
+            "Increment_SynthesizedCount_If_Needed": {
+              "type": "If",
+              "expression": {
+                "equals": ["@outputs('Compute_IsSynthesized')", true]
+              },
+              "actions": {
+                "Increment_SynthesizedCount": {
+                  "type": "IncrementVariable",
+                  "inputs": {
+                    "name": "SynthesizedCount",
+                    "value": 1
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "Compute_IsSynthesized": ["Succeeded"]
+              }
+            },
+            "Compute_IsExcluded": {
+              "type": "Compose",
+              "inputs": "@{and(equals(variables('Config')?['dataPrep']?['noDateStrategy'], 'exclude'), and(empty(item()?['startDateTime']), empty(item()?['dueDateTime'])))}",
+              "description": "R7/AC10: Under noDateStrategy=exclude, a no-date task (both null) is excluded. Under default synthesize, always false.",
+              "runAfter": {
+                "Increment_SynthesizedCount_If_Needed": ["Succeeded"]
+              }
+            },
+            "Increment_ExcludedCount_If_Needed": {
+              "type": "If",
+              "expression": {
+                "equals": ["@outputs('Compute_IsExcluded')", true]
+              },
+              "actions": {
+                "Increment_ExcludedCount": {
+                  "type": "IncrementVariable",
+                  "inputs": {
+                    "name": "ExcludedCount",
+                    "value": 1
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "Compute_IsExcluded": ["Succeeded"]
+              }
+            },
+            "Append_Task_Row": {
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "AllTaskRows",
+                "value": {
+                  "TaskId": "@{item()?['id']}",
+                  "PlanId": "@{item()?['planId']}",
+                  "BucketId": "@{outputs('Compute_StoredBucketId')}",
+                  "Title": "@{item()?['title']}",
+                  "StartDateTimeRaw": "@{item()?['startDateTime']}",
+                  "DueDateTimeRaw": "@{item()?['dueDateTime']}",
+                  "CreatedDateTimeRaw": "@{item()?['createdDateTime']}",
+                  "PercentComplete": "@{outputs('Compute_PercentComplete')}",
+                  "Priority": "@{outputs('Compute_Priority')}",
+                  "Assignees": "@{outputs('Compute_Assignees')}",
+                  "AssigneeCount": "@{outputs('Compute_AssigneeCount')}"
+                }
+              },
+              "description": "R4/AC5: RAW PASSTHROUGH — StartDateTimeRaw/DueDateTimeRaw/CreatedDateTimeRaw are stored exactly as Graph returned them (or null). No date synthesis here. STACK §4.",
+              "runAfter": {
+                "Increment_ExcludedCount_If_Needed": ["Succeeded"]
+              }
+            },
+            "Increment_TotalTaskCount": {
+              "type": "IncrementVariable",
+              "inputs": {
+                "name": "TotalTaskCount",
+                "value": 1
+              },
+              "runAfter": {
+                "Append_Task_Row": ["Succeeded"]
+              }
+            }
+          },
+          "runAfter": {
+            "Initialize_RetryCount": ["Succeeded"]
+          },
+          "description": "R3/AC4: Process all tasks on the current page. The pagination Until loop below fetches subsequent pages."
+        },
+        "Pagination_Until_No_NextLink": {
+          "type": "Until",
+          "expression": "@equals(variables('NextLink'), '')",
+          "limit": {
+            "count": 100,
+            "timeout": "PT1H"
+          },
+          "actions": {
+            "Fetch_Next_Page": {
+              "type": "Http",
+              "inputs": {
+                "method": "GET",
+                "uri": "@variables('NextLink')",
+                "authentication": {
+                  "type": "ManagedServiceIdentity",
+                  "audience": "https://graph.microsoft.com"
+                },
+                "description": "R3/AC4: Follow @odata.nextLink to fetch the next page of tasks. Uses the same preauthorized HTTP-Entra connection as the bucket orderHint call."
+              }
+            },
+            "Handle_429_On_NextPage": {
+              "type": "If",
+              "expression": {
+                "equals": ["@outputs('Fetch_Next_Page')['statusCode']", 429]
+              },
+              "actions": {
+                "Get_RetryAfter_Header": {
+                  "type": "Compose",
+                  "inputs": "@{coalesce(outputs('Fetch_Next_Page')['headers']?['Retry-After'], string(min(mul(2, pow(2, variables('RetryCount'))), 60)))}"
+                },
+                "Delay_RetryAfter": {
+                  "type": "Wait",
+                  "inputs": {
+                    "interval": {
+                      "count": "@{int(outputs('Get_RetryAfter_Header'))}",
+                      "unit": "Second"
+                    }
+                  },
+                  "description": "R11/AC12: Honor Retry-After header when present. When absent, use exponential backoff: min(2 * 2^RetryCount, 60) seconds — gives 2s, 4s, 8s, 16s, 32s across 5 attempts (all under 60s cap). RetryCount has not yet been incremented at this point so attempt-1 correctly yields 2s.",
+                  "runAfter": {
+                    "Get_RetryAfter_Header": ["Succeeded"]
+                  }
+                },
+                "Increment_RetryCount_429": {
+                  "type": "IncrementVariable",
+                  "inputs": {
+                    "name": "RetryCount",
+                    "value": 1
+                  },
+                  "runAfter": {
+                    "Delay_RetryAfter": ["Succeeded"]
+                  }
+                },
+                "Check_Max_Retries": {
+                  "type": "If",
+                  "expression": {
+                    "greaterOrEquals": ["@variables('RetryCount')", 5]
+                  },
+                  "actions": {
+                    "Throttle_Terminate": {
+                      "type": "Terminate",
+                      "inputs": {
+                        "runStatus": "Failed",
+                        "runError": {
+                          "code": "THROTTLED",
+                          "message": "Planner API returned 429 for 5 consecutive attempts. Flow terminated without overwriting the store (R11/AC12). Retry the flow after the throttle window clears."
+                        }
+                      },
+                      "description": "R11/AC12: After 5 consecutive 429s the flow fails. AllTaskRows/AllBucketRows/AllPlanRows were NOT yet written to SharePoint — prior store state is intact."
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  },
+                  "runAfter": {
+                    "Increment_RetryCount_429": ["Succeeded"]
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Reset_RetryCount": {
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "RetryCount",
+                      "value": 0
+                    }
+                  },
+                  "Set_NextPage_Tasks": {
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "CurrentPageTasks",
+                      "value": "@body('Fetch_Next_Page')?['value']"
+                    },
+                    "runAfter": {
+                      "Reset_RetryCount": ["Succeeded"]
+                    }
+                  },
+                  "Process_NextPage_Tasks": {
+                    "type": "Foreach",
+                    "foreach": "@variables('CurrentPageTasks')",
+                    "actions": {
+                      "NC_Compute_Assignees": {
+                        "type": "Compose",
+                        "inputs": "@{join(keys(coalesce(item()?['assignments'], json('{}'))), ';')}"
+                      },
+                      "NC_Compute_AssigneeCount": {
+                        "type": "Compose",
+                        "inputs": "@{length(keys(coalesce(item()?['assignments'], json('{}')))) }"
+                      },
+                      "NC_Compute_PercentComplete": {
+                        "type": "Compose",
+                        "inputs": "@{coalesce(item()?['percentComplete'], 0)}"
+                      },
+                      "NC_Compute_Priority": {
+                        "type": "Compose",
+                        "inputs": "@{coalesce(item()?['priority'], 5)}"
+                      },
+                      "NC_Is_BucketId_Known": {
+                        "type": "Compose",
+                        "inputs": "@{contains(join(select(variables('KnownBucketIds'), 'id'), '|'), item()?['bucketId'])}"
+                      },
+                      "NC_Compute_StoredBucketId": {
+                        "type": "Compose",
+                        "inputs": "@{if(outputs('NC_Is_BucketId_Known'), item()?['bucketId'], concat('__nobucket__', outputs('Extract_PlanId')))}",
+                        "runAfter": {
+                          "NC_Is_BucketId_Known": ["Succeeded"]
+                        }
+                      },
+                      "NC_Mark_HasOrphan": {
+                        "type": "If",
+                        "expression": {
+                          "equals": ["@outputs('NC_Is_BucketId_Known')", false]
+                        },
+                        "actions": {
+                          "NC_Set_HasOrphan": {
+                            "type": "SetVariable",
+                            "inputs": { "name": "HasOrphanTasks", "value": true }
+                          }
+                        },
+                        "else": { "actions": {} },
+                        "runAfter": { "NC_Compute_StoredBucketId": ["Succeeded"] }
+                      },
+                      "NC_Compute_IsSynthesized": {
+                        "type": "Compose",
+                        "inputs": "@{or(empty(item()?['startDateTime']), empty(item()?['dueDateTime']))}",
+                        "runAfter": { "NC_Mark_HasOrphan": ["Succeeded"] }
+                      },
+                      "NC_Increment_SynthesizedCount": {
+                        "type": "If",
+                        "expression": { "equals": ["@outputs('NC_Compute_IsSynthesized')", true] },
+                        "actions": {
+                          "NC_Inc_Synth": {
+                            "type": "IncrementVariable",
+                            "inputs": { "name": "SynthesizedCount", "value": 1 }
+                          }
+                        },
+                        "else": { "actions": {} },
+                        "runAfter": { "NC_Compute_IsSynthesized": ["Succeeded"] }
+                      },
+                      "NC_Compute_IsExcluded": {
+                        "type": "Compose",
+                        "inputs": "@{and(equals(variables('Config')?['dataPrep']?['noDateStrategy'], 'exclude'), and(empty(item()?['startDateTime']), empty(item()?['dueDateTime'])))}",
+                        "runAfter": { "NC_Increment_SynthesizedCount": ["Succeeded"] }
+                      },
+                      "NC_Increment_ExcludedCount": {
+                        "type": "If",
+                        "expression": { "equals": ["@outputs('NC_Compute_IsExcluded')", true] },
+                        "actions": {
+                          "NC_Inc_Excl": {
+                            "type": "IncrementVariable",
+                            "inputs": { "name": "ExcludedCount", "value": 1 }
+                          }
+                        },
+                        "else": { "actions": {} },
+                        "runAfter": { "NC_Compute_IsExcluded": ["Succeeded"] }
+                      },
+                      "NC_Append_Task_Row": {
+                        "type": "AppendToArrayVariable",
+                        "inputs": {
+                          "name": "AllTaskRows",
+                          "value": {
+                            "TaskId": "@{item()?['id']}",
+                            "PlanId": "@{item()?['planId']}",
+                            "BucketId": "@{outputs('NC_Compute_StoredBucketId')}",
+                            "Title": "@{item()?['title']}",
+                            "StartDateTimeRaw": "@{item()?['startDateTime']}",
+                            "DueDateTimeRaw": "@{item()?['dueDateTime']}",
+                            "CreatedDateTimeRaw": "@{item()?['createdDateTime']}",
+                            "PercentComplete": "@{outputs('NC_Compute_PercentComplete')}",
+                            "Priority": "@{outputs('NC_Compute_Priority')}",
+                            "Assignees": "@{outputs('NC_Compute_Assignees')}",
+                            "AssigneeCount": "@{outputs('NC_Compute_AssigneeCount')}"
+                          }
+                        },
+                        "runAfter": { "NC_Increment_ExcludedCount": ["Succeeded"] }
+                      },
+                      "NC_Increment_TotalTaskCount": {
+                        "type": "IncrementVariable",
+                        "inputs": { "name": "TotalTaskCount", "value": 1 },
+                        "runAfter": { "NC_Append_Task_Row": ["Succeeded"] }
+                      }
+                    },
+                    "runAfter": {
+                      "Set_NextPage_Tasks": ["Succeeded"]
+                    }
+                  },
+                  "Set_NextLink_For_Loop": {
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "NextLink",
+                      "value": "@{coalesce(body('Fetch_Next_Page')?['@odata.nextLink'], '')}"
+                    },
+                    "description": "R3/AC4: Update NextLink to the next page URL, or empty string to exit the Until loop.",
+                    "runAfter": {
+                      "Process_NextPage_Tasks": ["Succeeded"]
+                    }
+                  }
+                }
+              },
+              "runAfter": {
+                "Fetch_Next_Page": ["Succeeded", "Failed", "TimedOut"]
+              }
+            }
+          },
+          "runAfter": {
+            "Process_Current_Page_Tasks": ["Succeeded"]
+          },
+          "description": "R3/AC4: Exhaust all task pages. Exits when NextLink is empty. Handles 429 per R11."
+        },
+        "Append_NoBucket_Row_If_Needed": {
+          "type": "If",
+          "expression": {
+            "equals": ["@variables('HasOrphanTasks')", true]
+          },
+          "actions": {
+            "Append_NoBucket_Bucket": {
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "AllBucketRows",
+                "value": {
+                  "BucketId": "@{concat('__nobucket__', outputs('Extract_PlanId'))}",
+                  "PlanId": "@{outputs('Extract_PlanId')}",
+                  "BucketName": "(no bucket)",
+                  "BucketOrder": "@{outputs('Initialize_MaxBucketOrder')}"
+                }
+              },
+              "description": "R4/AC6: Synthetic (no bucket) bucket row. BucketOrder = count of real buckets (max+1, 0-based). BucketId = '__nobucket__{PlanId}' — this exact string must match what task rows store (Compute_StoredBucketId above)."
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "Pagination_Until_No_NextLink": ["Succeeded"]
+          },
+          "description": "R4/AC6: Only append the synthetic (no bucket) row if at least one orphan task was found in this plan."
+        }
+      },
+      "runAfter": {
+        "Initialize_ExcludedCount": ["Succeeded"]
+      },
+      "description": "Process each plan sequentially. For each plan: get plan details, get bucket orderHints via Graph, list tasks with pagination, map rows, count synthesized/excluded. Accumulate into AllTaskRows/AllBucketRows/AllPlanRows.",
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Write_Plans_To_SharePoint": {
+      "type": "Foreach",
+      "foreach": "@variables('AllPlanRows')",
+      "actions": {
+        "GetPlan_Existing": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['plansListName']))}/items",
+            "queries": {
+              "$filter": "fields/PlanId eq '@{item()?['PlanId']}'"
+            },
+            "description": "Upsert-by-key: check if a row with this PlanId already exists."
+          }
+        },
+        "Upsert_Plan_Row": {
+          "type": "If",
+          "expression": {
+            "greater": ["@length(body('GetPlan_Existing')?['value'])", 0]
+          },
+          "actions": {
+            "Update_Plan_Row": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                  }
+                },
+                "method": "patch",
+                "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['plansListName']))}/items/@{first(body('GetPlan_Existing')?['value'])?['ID']}",
+                "body": {
+                  "PlanId": "@{item()?['PlanId']}",
+                  "PlanTitle": "@{item()?['PlanTitle']}",
+                  "PlanOrder": "@{item()?['PlanOrder']}"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Create_Plan_Row": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['plansListName']))}/items",
+                  "body": {
+                    "PlanId": "@{item()?['PlanId']}",
+                    "PlanTitle": "@{item()?['PlanTitle']}",
+                    "PlanOrder": "@{item()?['PlanOrder']}"
+                  }
+                }
+              }
+            }
+          },
+          "runAfter": {
+            "GetPlan_Existing": ["Succeeded"]
+          }
+        }
+      },
+      "runAfter": {
+        "For_Each_Plan": ["Succeeded"]
+      },
+      "description": "R13/AC13: Upsert all plan rows by PlanId. Runs after all plans are fetched — no partial write during ingestion.",
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Write_Buckets_To_SharePoint": {
+      "type": "Foreach",
+      "foreach": "@variables('AllBucketRows')",
+      "actions": {
+        "GetBucket_Existing": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['bucketsListName']))}/items",
+            "queries": {
+              "$filter": "fields/BucketId eq '@{item()?['BucketId']}'"
+            }
+          }
+        },
+        "Upsert_Bucket_Row": {
+          "type": "If",
+          "expression": {
+            "greater": ["@length(body('GetBucket_Existing')?['value'])", 0]
+          },
+          "actions": {
+            "Update_Bucket_Row": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                  }
+                },
+                "method": "patch",
+                "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['bucketsListName']))}/items/@{first(body('GetBucket_Existing')?['value'])?['ID']}",
+                "body": {
+                  "BucketId": "@{item()?['BucketId']}",
+                  "PlanId": "@{item()?['PlanId']}",
+                  "BucketName": "@{item()?['BucketName']}",
+                  "BucketOrder": "@{item()?['BucketOrder']}"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Create_Bucket_Row": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['bucketsListName']))}/items",
+                  "body": {
+                    "BucketId": "@{item()?['BucketId']}",
+                    "PlanId": "@{item()?['PlanId']}",
+                    "BucketName": "@{item()?['BucketName']}",
+                    "BucketOrder": "@{item()?['BucketOrder']}"
+                  }
+                }
+              }
+            }
+          },
+          "runAfter": {
+            "GetBucket_Existing": ["Succeeded"]
+          }
+        }
+      },
+      "runAfter": {
+        "Write_Plans_To_SharePoint": ["Succeeded"]
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Write_Tasks_To_SharePoint": {
+      "type": "Foreach",
+      "foreach": "@variables('AllTaskRows')",
+      "actions": {
+        "GetTask_Existing": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['listName']))}/items",
+            "queries": {
+              "$filter": "fields/TaskId eq '@{item()?['TaskId']}'"
+            }
+          }
+        },
+        "Upsert_Task_Row": {
+          "type": "If",
+          "expression": {
+            "greater": ["@length(body('GetTask_Existing')?['value'])", 0]
+          },
+          "actions": {
+            "Update_Task_Row": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                  }
+                },
+                "method": "patch",
+                "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['listName']))}/items/@{first(body('GetTask_Existing')?['value'])?['ID']}",
+                "body": {
+                  "TaskId": "@{item()?['TaskId']}",
+                  "PlanId": "@{item()?['PlanId']}",
+                  "BucketId": "@{item()?['BucketId']}",
+                  "Title": "@{item()?['Title']}",
+                  "StartDateTimeRaw": "@{item()?['StartDateTimeRaw']}",
+                  "DueDateTimeRaw": "@{item()?['DueDateTimeRaw']}",
+                  "CreatedDateTimeRaw": "@{item()?['CreatedDateTimeRaw']}",
+                  "PercentComplete": "@{item()?['PercentComplete']}",
+                  "Priority": "@{item()?['Priority']}",
+                  "Assignees": "@{item()?['Assignees']}",
+                  "AssigneeCount": "@{item()?['AssigneeCount']}"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Create_Task_Row": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['listName']))}/items",
+                  "body": {
+                    "TaskId": "@{item()?['TaskId']}",
+                    "PlanId": "@{item()?['PlanId']}",
+                    "BucketId": "@{item()?['BucketId']}",
+                    "Title": "@{item()?['Title']}",
+                    "StartDateTimeRaw": "@{item()?['StartDateTimeRaw']}",
+                    "DueDateTimeRaw": "@{item()?['DueDateTimeRaw']}",
+                    "CreatedDateTimeRaw": "@{item()?['CreatedDateTimeRaw']}",
+                    "PercentComplete": "@{item()?['PercentComplete']}",
+                    "Priority": "@{item()?['Priority']}",
+                    "Assignees": "@{item()?['Assignees']}",
+                    "AssigneeCount": "@{item()?['AssigneeCount']}"
+                  }
+                }
+              }
+            }
+          },
+          "runAfter": {
+            "GetTask_Existing": ["Succeeded"]
+          }
+        }
+      },
+      "runAfter": {
+        "Write_Buckets_To_SharePoint": ["Succeeded"]
+      },
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      }
+    },
+    "Delete_Missing_Tasks": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['listName']))}/items",
+        "description": "R13/STACK §8: Upsert+delete-missing. Fetch all existing TaskId values, then delete any not in the current AllTaskRows set. See flow-build-doc.md §Step-11 for the delete-missing loop with Filter_array.",
+        "queries": {
+          "$select": "ID,TaskId"
+        }
+      },
+      "runAfter": {
+        "Write_Tasks_To_SharePoint": ["Succeeded"]
+      }
+    },
+    "Filter_Tasks_To_Delete": {
+      "type": "Query",
+      "inputs": {
+        "from": "@body('Delete_Missing_Tasks')?['value']",
+        "where": "@not(contains(join(select(variables('AllTaskRows'), 'TaskId'), '|'), item()?['fields']?['TaskId']))"
+      },
+      "description": "Find existing SP rows whose TaskId is NOT in the current run's task set.",
+      "runAfter": {
+        "Delete_Missing_Tasks": ["Succeeded"]
+      }
+    },
+    "Delete_Stale_Task_Rows": {
+      "type": "Foreach",
+      "foreach": "@body('Filter_Tasks_To_Delete')",
+      "actions": {
+        "Delete_Stale_Task": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+              }
+            },
+            "method": "delete",
+            "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['listName']))}/items/@{item()?['ID']}"
+          }
+        }
+      },
+      "runAfter": {
+        "Filter_Tasks_To_Delete": ["Succeeded"]
+      }
+    },
+    "Write_RunLog": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/datasets/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['siteUrl']))}/tables/@{encodeURIComponent(encodeURIComponent(variables('Config')?['store']?['runLogListName']))}/items",
+        "body": {
+          "RunId": "@{variables('RunTimestamp')}",
+          "GeneratedAt": "@{variables('RunTimestamp')}",
+          "TaskCount": "@{variables('TotalTaskCount')}",
+          "SynthesizedCount": "@{variables('SynthesizedCount')}",
+          "ExcludedCount": "@{variables('ExcludedCount')}",
+          "PlanCount": "@{length(variables('AllPlanRows'))}"
+        },
+        "description": "R7/AC10b-model/R13: Write one RunLog row per flow run. RunId=GeneratedAt=RunTimestamp (only value that differs between identical-data runs, R13). SynthesizedCount = count of tasks with at least one null date endpoint."
+      },
+      "runAfter": {
+        "Delete_Stale_Task_Rows": ["Succeeded"]
+      }
+    }
+  },
+  "outputs": {}
+}

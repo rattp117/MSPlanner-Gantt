@@ -1,0 +1,30 @@
+{
+  "_comment": "Empty plan fixture (zero tasks, one bucket). Exercises AC14 (R14): a plan with zero tasks produces valid empty Gantt with no error; the plan still appears in PlannerPlans. Flow status is success. Also exercises R13 (deterministic output: the Plans row and the RunLog row are written even with TaskCount=0).",
+  "planId": "emptyPlan001AABBCCDDeeff0011",
+  "planTitle": "Empty Roadmap",
+  "planOrder": 0,
+  "buckets": [
+    {
+      "id": "emptyBkt001AABBCCDDeeff001122",
+      "name": "Backlog",
+      "planId": "emptyPlan001AABBCCDDeeff0011",
+      "orderHint": "8585752723360752!"
+    }
+  ],
+  "tasks": [],
+  "expectedStoreRows": {
+    "PlannerPlans": [
+      { "PlanId": "emptyPlan001AABBCCDDeeff0011", "PlanTitle": "Empty Roadmap", "PlanOrder": 0 }
+    ],
+    "PlannerBuckets": [
+      { "BucketId": "emptyBkt001AABBCCDDeeff001122", "BucketName": "Backlog", "BucketOrder": 0, "PlanId": "emptyPlan001AABBCCDDeeff0011" }
+    ],
+    "PlannerTasks": [],
+    "PlannerRunLog": {
+      "TaskCount": 0,
+      "SynthesizedCount": 0,
+      "ExcludedCount": 0,
+      "PlanCount": 1
+    }
+  }
+}

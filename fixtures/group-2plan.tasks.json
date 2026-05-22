@@ -1,0 +1,123 @@
+{
+  "_comment": "Two-plan group fixture. Exercises: AC2 (groupId source → one combined dataset, both plans in Plans, all buckets tagged with PlanId), AC15 (distinguishability), AC16 (combined total — every task exactly once, ordered plan→bucket→in-bucket orderHint), AC17 (By Bucket page groups Plan→Bucket), AC18 (N buckets, one bar per task on Total page). Tasks in plan-2 also exercise AC4 (pagination: page-1 and page-2 arrays are joined).",
+  "groupId": "02bd9fd6-8f93-4758-87c3-1fb73740a315",
+  "plans": [
+    {
+      "id": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+      "title": "Q2 Launch",
+      "owner": "02bd9fd6-8f93-4758-87c3-1fb73740a315",
+      "planOrder": 0
+    },
+    {
+      "id": "pRRh6GT3MlDq046t-GJGn3RBGlNP",
+      "title": "Q3 Planning",
+      "owner": "02bd9fd6-8f93-4758-87c3-1fb73740a315",
+      "planOrder": 1
+    }
+  ],
+  "tasksByPlan": {
+    "xqQg5FS2LkCp935s-FIFm2QAFkHM": [
+      {
+        "_comment": "Plan-1, bucket 'To do'. Both dates present.",
+        "id": "01gzSlKkIUSUl6DF_EilrmQAKDhh",
+        "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+        "bucketId": "hsOf2dhOJkqyYYZEtdzDe2QAIUCR",
+        "title": "Draft the report",
+        "percentComplete": 50,
+        "priority": 5,
+        "orderHint": "9223370609546166567W",
+        "startDateTime": "2026-05-04T00:00:00Z",
+        "dueDateTime": "2026-05-15T00:00:00Z",
+        "createdDateTime": "2026-04-25T18:36:49.24Z",
+        "completedDateTime": null,
+        "assignments": {
+          "fbab97d0-4932-4511-b675-204639209557": {
+            "@odata.type": "#microsoft.graph.plannerAssignment",
+            "orderHint": "RWk1"
+          }
+        }
+      },
+      {
+        "_comment": "Plan-1, bucket 'In Progress'. No dates (synthesized).",
+        "id": "04jcVoNnLXVXo9GI_HloupTDNGkk",
+        "planId": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+        "bucketId": "gcrYAaAkgU2EQUvpkNNXLGQAGTtu",
+        "title": "Write release notes",
+        "percentComplete": null,
+        "priority": null,
+        "orderHint": "9223370609546000000W",
+        "startDateTime": null,
+        "dueDateTime": null,
+        "createdDateTime": "2026-04-28T14:22:11.00Z",
+        "completedDateTime": null,
+        "assignments": {}
+      }
+    ],
+    "pRRh6GT3MlDq046t-GJGn3RBGlNP": {
+      "_comment": "Plan-2 tasks are split across two connector pages to exercise AC4 (pagination exhausted, no duplicates).",
+      "page1": [
+        {
+          "_comment": "Plan-2, bucket 'Backlog'. Both dates present.",
+          "id": "10aaAABBCCDDeeff_GGHHIIJJKKLL",
+          "planId": "pRRh6GT3MlDq046t-GJGn3RBGlNP",
+          "bucketId": "bkt2-AAAA1111BBBB2222CCCC3333DD",
+          "title": "Roadmap kickoff",
+          "percentComplete": 0,
+          "priority": 1,
+          "orderHint": "9223370609546166500W",
+          "startDateTime": "2026-06-01T00:00:00Z",
+          "dueDateTime": "2026-06-07T00:00:00Z",
+          "createdDateTime": "2026-05-10T09:00:00Z",
+          "completedDateTime": null,
+          "assignments": {
+            "d0e66f32-6789-2345-cdef-012345678901": {
+              "@odata.type": "#microsoft.graph.plannerAssignment",
+              "orderHint": "RWk5"
+            }
+          }
+        },
+        {
+          "_comment": "Plan-2, bucket 'Backlog'. Start-only → Synthesized.",
+          "id": "11bbBBCCDDEEffgg_HHIIJJKKLLMM",
+          "planId": "pRRh6GT3MlDq046t-GJGn3RBGlNP",
+          "bucketId": "bkt2-AAAA1111BBBB2222CCCC3333DD",
+          "title": "Team allocation",
+          "percentComplete": 0,
+          "priority": 3,
+          "orderHint": "9223370609546166400W",
+          "startDateTime": "2026-06-08T00:00:00Z",
+          "dueDateTime": null,
+          "createdDateTime": "2026-05-11T10:00:00Z",
+          "completedDateTime": null,
+          "assignments": {}
+        }
+      ],
+      "page2": [
+        {
+          "_comment": "Plan-2, page 2. Due-only → Synthesized. Tests that page-2 tasks are not dropped (AC4).",
+          "id": "12ccCCDDEEFFgghh_IIJJKKLLMMNN",
+          "planId": "pRRh6GT3MlDq046t-GJGn3RBGlNP",
+          "bucketId": "bkt2-DDDD4444EEEE5555FFFF6666GG",
+          "title": "Budget approval",
+          "percentComplete": 25,
+          "priority": 2,
+          "orderHint": "9223370609546166300W",
+          "startDateTime": null,
+          "dueDateTime": "2026-06-15T00:00:00Z",
+          "createdDateTime": "2026-05-12T11:00:00Z",
+          "completedDateTime": null,
+          "assignments": {
+            "e1f77g43-7890-3456-def0-123456789012": {
+              "@odata.type": "#microsoft.graph.plannerAssignment",
+              "orderHint": "RWk6"
+            },
+            "f2g88h54-8901-4567-ef01-234567890123": {
+              "@odata.type": "#microsoft.graph.plannerAssignment",
+              "orderHint": "RWk7"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
