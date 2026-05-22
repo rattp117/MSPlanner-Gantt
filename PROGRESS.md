@@ -1,9 +1,9 @@
 # PROGRESS — Planner → Power BI Gantt
 
-- **Current version:** 0.2.0
-- **Repo:** remote: https://github.com/rattp117/MSPlanner-Gantt (`main` + tag `v0.2.0` pushed 2026-05-22). NOTE: origin URL switched from the user's SSH form to **HTTPS** — this host blocks outbound port 22 and has no SSH key authorized for the account; HTTPS push works via Git Credential Manager. Switch back to SSH (`git@github.com:rattp117/MSPlanner-Gantt.git`, route over ssh.github.com:443) once an authorized key is set up.
-- **Status:** Phase 6.5 complete — v0.2.0 released (local commit + tag). Feature complete, all 22 ACs PASS at artifact/contract level; live post-deploy checklist handed to user.
-- **Last updated:** 2026-05-22 · **Last commit:** v0.2.0 (this release)
+- **Current version:** 0.2.1
+- **Repo:** remote: https://github.com/rattp117/MSPlanner-Gantt (HTTPS origin via Git Credential Manager — host blocks port 22 + no authorized SSH key; switch back to SSH over ssh.github.com:443 once a key is set up).
+- **Status:** Phase 7 complete — Patty delivered EN+TH Setup/Connection Guide + User Manual (4 DOCX). v0.2.1 released.
+- **Last updated:** 2026-05-22 · **Last commit:** v0.2.1 (this release)
 
 ## Stack
 Power Automate (Planner + SharePoint + HTTP-with-Entra-preauthorized connectors) → SharePoint Online lists → Power BI (Power Query M synthesis, DAX, microsoft/powerbi-visuals-gantt OSS visual, Pro). No app registration, no gateway, no new licensing.
@@ -18,6 +18,7 @@ Power Automate (Planner + SharePoint + HTTP-with-Entra-preauthorized connectors)
 |---|---|---|---|---|
 | 0.1.0 | 2026-05-22 | initial scaffold; preserved prior web-app spec | SPEC-webapp-superseded.md | afb59cc |
 | 0.2.0 | 2026-05-22 | Planner→Power BI Gantt pipeline: ingestion flow + SharePoint store + PBI model/report; all 22 ACs PASS | flow\, sharepoint\, powerbi\, fixtures\, README.md, SPEC.md, STACK.md | v0.2.0 |
+| 0.2.1 | 2026-05-22 | Bilingual docs (EN+TH): Setup/Connection Guide + User Manual for business users | docs\*.docx, docs\generate_docs.py | v0.2.1 |
 
 Pivot: from custom interactive web app (Graph + frappe-gantt) to a **Power BI** solution.
 Prior spec preserved as `SPEC-webapp-superseded.md`.
@@ -53,8 +54,9 @@ Graph endpoints, nullable start/dueDateTime, GUID-keyed assignments, @odata.next
     - [x] Step 3: Vera per module — Module A FAIL (AC3 BucketOrder write-back self-reference bug + 2 non-blocking) → Luna fix → PASS 21/21. Module B FAIL (AC10 no-bar filter undocumented) → Luna fix → PASS 27/27.
     - [x] Step 4 (integration): Vera FAIL (AC10b-view `(est.)` suffix claimed but not implemented) → Luna fix in Module B (`TaskLabel` derived in Tasks.m, bound to Gantt Task role; flow left raw per architecture) + delivered missing `Plans.m` → integration PASS 11/11.
 - [x] Phase 6 — Verify. All 22 ACs PASS at artifact/contract level. No service to restart; no live PBI/Automate runtime here by design (Luna authored artifacts + setup guide for the user to run). Live rendering verifications = post-deploy checklist L1–L9 in `TEST-integration.md`.
-- [x] Phase 6.5 — Release v0.2.0 (MINOR, pre-1.0 first feature). VERSION file written; local commit + tag `v0.2.0`. Push pending remote decision.
-- [ ] Phase 8 — Report (done verbally to user this session).
+- [x] Phase 6.5 — Release v0.2.0 (MINOR, pre-1.0 first feature). Local commit + tag `v0.2.0`; pushed to GitHub remote 2026-05-22.
+- [x] Phase 7 — Document (Patty). EN+TH Setup/Connection Guide + User Manual, business-user audience. 4 DOCX + `docs\generate_docs.py` (re-runnable). Verified: valid DOCX, accurate content, genuine Thai translation (6308 / 4601 Thai chars). First Patty run crashed on the 32k output-token limit (echoing the generator inline) — re-dispatched with strict output-discipline rules. Released as v0.2.1 (PATCH — docs only). Company name placeholder "Planner Gantt Reporting"; edit `COMPANY` in generate_docs.py + re-run to brand.
+- [x] Phase 8 — Report (verbal to user each session).
 
 ## Decisions
 - 2026-05-22 — Synthesis logic placed in Power Query (M, Module B), not the flow (STACK §4 raw-passthrough). Required realigning AC ownership vs SPEC §11. The flow still computes the cheap null-logic `SynthesizedCount`/`ExcludedCount` for RunLog.
