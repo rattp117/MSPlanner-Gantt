@@ -1,7 +1,7 @@
 # PROGRESS — Planner → Power BI Gantt
 
 - **Current version:** 0.2.0
-- **Repo:** local-only (no remote configured; remote question pending user — Phase 0 carried open)
+- **Repo:** remote DESIRED (user chose GitHub 2026-05-22) but `gh` not installed and no `origin` yet — push pending. User to install gh + `gh auth login`, or create the repo and `git remote add origin <url>`; then push `master` + tag `v0.2.0`.
 - **Status:** Phase 6.5 complete — v0.2.0 released (local commit + tag). Feature complete, all 22 ACs PASS at artifact/contract level; live post-deploy checklist handed to user.
 - **Last updated:** 2026-05-22 · **Last commit:** v0.2.0 (this release)
 
